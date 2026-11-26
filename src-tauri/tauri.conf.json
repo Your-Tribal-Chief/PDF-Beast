@@ -1,0 +1,52 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "PDF Beast",
+  "version": "0.1.0",
+  "identifier": "io.github.pdfbeast.app",
+  "build": {
+    "frontendDist": "../dist",
+    "devUrl": "http://localhost:1420",
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [
+      {
+        "label": "main",
+        "title": "PDF Beast",
+        "width": 1280,
+        "height": 820,
+        "minWidth": 900,
+        "minHeight": 600,
+        "dragDropEnabled": true,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost; object-src 'none'; base-uri 'self'; form-action 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "Productivity",
+    "shortDescription": "Free, offline PDF reader and toolkit",
+    "longDescription": "PDF Beast is a free, offline PDF reader and toolkit. Merge, split, organize, compress, stamp and convert PDFs on your own computer. No account, no ads, no uploads.",
+    "copyright": "PDF Beast contributors. MIT License.",
+    "license": "MIT",
+    "homepage": "https://github.com/Your-Tribal-Chief/PDF-Beast",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "fileAssociations": [
+      { "ext": ["pdf"], "name": "PDF Document", "description": "PDF document", "mimeType": "application/pdf", "role": "Viewer" }
+    ],
+    "windows": {
+      "webviewInstallMode": { "type": "embedBootstrapper" },
+      "nsis": { "installMode": "currentUser", "displayLanguageSelector": false }
+    },
+    "linux": {
+      "deb": { "depends": [], "section": "utils" }
+    },
+    "macOS": { "minimumSystemVersion": "11.0" }
+  }
+}

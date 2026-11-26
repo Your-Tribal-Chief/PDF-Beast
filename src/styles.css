@@ -1,0 +1,142 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Palette: cool mineral greys with a deep green "beast" accent. */
+:root {
+  --bg: 239 242 241;
+  --panel: 255 255 255;
+  --sunk: 228 232 231;
+  --line: 214 220 218;
+  --ink: 22 30 28;
+  --muted: 92 104 101;
+  --accent: 14 124 102;
+  --accent-ink: 255 255 255;
+  --mark: 214 150 26;
+  --danger: 190 40 40;
+  --ok: 22 130 80;
+  color-scheme: light;
+}
+.dark {
+  --bg: 17 21 21;
+  --panel: 24 30 29;
+  --sunk: 12 15 15;
+  --line: 44 53 52;
+  --ink: 228 235 233;
+  --muted: 146 160 157;
+  --accent: 52 196 160;
+  --accent-ink: 8 30 24;
+  --mark: 240 184 70;
+  --danger: 240 100 100;
+  --ok: 80 200 140;
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  @apply bg-bg font-sans text-[14px] leading-normal text-ink antialiased;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+input,
+textarea,
+.textLayer {
+  user-select: text;
+  -webkit-user-select: text;
+}
+:focus-visible {
+  outline: 2px solid rgb(var(--accent));
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+@layer components {
+  .btn,
+  .btn-primary,
+  .btn-ghost {
+    @apply inline-flex h-9 items-center gap-2 rounded-md px-3.5 text-[14px] font-medium disabled:cursor-not-allowed disabled:opacity-45;
+  }
+  .btn {
+    @apply border border-line bg-panel hover:bg-sunk;
+  }
+  .btn-primary {
+    @apply bg-accent text-accent-ink hover:brightness-110;
+  }
+  .btn-ghost {
+    @apply px-2.5 text-muted hover:bg-sunk hover:text-ink;
+  }
+  .btn-icon {
+    @apply grid h-7 w-7 place-items-center rounded text-muted hover:bg-sunk hover:text-ink disabled:opacity-30;
+  }
+  .link {
+    @apply inline-flex items-center gap-1 text-accent hover:underline;
+  }
+  .input {
+    @apply h-9 w-full rounded-md border border-line bg-bg px-3 text-[14px] text-ink placeholder:text-muted/70;
+  }
+}
+
+/* pdf.js text layer (from pdf.js viewer CSS, Apache-2.0) */
+.textLayer {
+  position: absolute;
+  text-align: initial;
+  inset: 0;
+  overflow: clip;
+  opacity: 1;
+  line-height: 1;
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  caret-color: CanvasText;
+  z-index: 0;
+}
+.textLayer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+.textLayer > :not(.markedContent),
+.textLayer .markedContent span:not(.markedContent) {
+  z-index: 1;
+}
+.textLayer span.markedContent {
+  top: 0;
+  height: 0;
+}
+.textLayer .highlight {
+  margin: -1px;
+  padding: 1px;
+  background-color: rgb(var(--mark) / 0.45);
+  border-radius: 3px;
+  position: static;
+}
+.textLayer ::selection {
+  background: rgb(14 124 102 / 0.3);
+}
+.textLayer br::selection {
+  background: transparent;
+}
+.textLayer .endOfContent {
+  display: block;
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: 0;
+  cursor: default;
+  user-select: none;
+}
+.textLayer.selecting .endOfContent {
+  top: 0;
+}

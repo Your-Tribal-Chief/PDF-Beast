@@ -1,0 +1,15 @@
+[package]
+name = "pdf-engine"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "PDF Beast native processing engine (compression, image decoding)"
+
+[dependencies]
+lopdf = { version = "0.38", default-features = false }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "tiff", "bmp", "gif", "webp"] }
+rayon = "1.10"
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
