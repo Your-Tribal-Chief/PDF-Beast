@@ -1,0 +1,174 @@
+name: Build installers
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Publish a GitHub Release with the installers"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: "crates/pdf-engine -> target" }
+      - run: sudo apt-get update && sudo apt-get install -y qpdf
+      - run: npm ci
+      - name: Page engine tests (validated with pdf.js and qpdf)
+        run: npm test
+      - name: Type check and production bundle
+        run: npm run build
+      - name: Rust engine tests
+        working-directory: crates/pdf-engine
+        run: cargo test --release
+
+  build:
+    name: Build ${{ matrix.name }}
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Ubuntu
+            os: ubuntu-22.04
+            args: --bundles deb,appimage
+          - name: Windows
+            os: windows-latest
+            args: --bundles nsis
+          - name: macOS
+            os: macos-latest
+            args: --target universal-apple-darwin --bundles dmg
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.name == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: "src-tauri -> target" }
+      - name: Linux build dependencies
+        if: matrix.name == 'Ubuntu'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libfuse2 file
+      - run: npm ci
+      - name: Build
+        run: npx tauri build ${{ matrix.args }}
+
+      - name: Collect installers (Ubuntu)
+        if: matrix.name == 'Ubuntu'
+        shell: bash
+        run: |
+          mkdir -p out
+          cp src-tauri/target/release/bundle/deb/*.deb out/PDF-Beast-Ubuntu-amd64.deb
+          cp src-tauri/target/release/bundle/appimage/*.AppImage out/PDF-Beast-Ubuntu-x64.AppImage
+          chmod +x out/PDF-Beast-Ubuntu-x64.AppImage
+      - name: Collect installers (Windows)
+        if: matrix.name == 'Windows'
+        shell: bash
+        run: |
+          mkdir -p out
+          cp src-tauri/target/release/bundle/nsis/*-setup.exe out/PDF-Beast-Windows-x64.exe
+      - name: Collect installers (macOS)
+        if: matrix.name == 'macOS'
+        shell: bash
+        run: |
+          mkdir -p out
+          cp src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg out/PDF-Beast-macOS.dmg
+
+      # ---------------------------------------------------------------- smoke tests:
+      # install each package the way a user would, launch it, and check it stays up.
+      - name: Install and launch (Ubuntu .deb)
+        if: matrix.name == 'Ubuntu'
+        shell: bash
+        run: |
+          sudo apt-get install -y ./out/PDF-Beast-Ubuntu-amd64.deb xvfb
+          test -x /usr/bin/pdf-beast
+          test -f /usr/share/applications/*PDF*Beast*.desktop || ls /usr/share/applications | grep -i beast
+          xvfb-run -a bash -c 'pdf-beast & PID=$!; sleep 15; kill -0 $PID && echo "deb: app still running after 15 s"; kill $PID'
+          sudo apt-get remove -y pdf-beast
+          test ! -e /usr/bin/pdf-beast && echo "deb: uninstall OK"
+      - name: Launch (Ubuntu AppImage)
+        if: matrix.name == 'Ubuntu'
+        shell: bash
+        run: |
+          xvfb-run -a bash -c 'APPIMAGE_EXTRACT_AND_RUN=1 ./out/PDF-Beast-Ubuntu-x64.AppImage & PID=$!; sleep 20; kill -0 $PID && echo "AppImage: app still running after 20 s"; kill $PID'
+      - name: Install and launch (Windows)
+        if: matrix.name == 'Windows'
+        shell: pwsh
+        run: |
+          Start-Process -FilePath .\out\PDF-Beast-Windows-x64.exe -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem -Path "$env:LOCALAPPDATA\PDF Beast","$env:LOCALAPPDATA\Programs\PDF Beast" -Filter "*.exe" -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike "uninstall*" } | Select-Object -First 1
+          if (-not $exe) { Get-ChildItem $env:LOCALAPPDATA -Recurse -Filter "pdf-beast.exe" -ErrorAction SilentlyContinue | Select-Object -First 5; throw "installed exe not found" }
+          Write-Host "Installed at $($exe.FullName)"
+          $p = Start-Process -FilePath $exe.FullName -PassThru
+          Start-Sleep -Seconds 15
+          if ($p.HasExited) { throw "app exited early with code $($p.ExitCode)" }
+          Write-Host "Windows: app still running after 15 s"
+          Stop-Process -Id $p.Id -Force
+      - name: Mount and launch (macOS)
+        if: matrix.name == 'macOS'
+        shell: bash
+        run: |
+          hdiutil attach out/PDF-Beast-macOS.dmg -nobrowse -mountpoint /tmp/pdfbeast
+          ls /tmp/pdfbeast
+          APP="/tmp/pdfbeast/PDF Beast.app"
+          lipo -info "$APP/Contents/MacOS/pdf-beast"
+          "$APP/Contents/MacOS/pdf-beast" & PID=$!
+          sleep 15
+          kill -0 $PID && echo "macOS: app still running after 15 s"
+          kill $PID || true
+          hdiutil detach /tmp/pdfbeast
+
+      - name: Checksums
+        shell: bash
+        run: cd out && (sha256sum * 2>/dev/null || shasum -a 256 *) > SHA256-${{ matrix.name }}.txt && cat SHA256-${{ matrix.name }}.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PDF-Beast-${{ matrix.name }}
+          path: out/*
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: dist-artifacts, merge-multiple: true }
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          TAG="v$VERSION"
+          cat dist-artifacts/SHA256-*.txt > dist-artifacts/SHA256SUMS.txt
+          rm dist-artifacts/SHA256-*.txt
+          ls -la dist-artifacts
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist-artifacts/* --clobber
+          else
+            gh release create "$TAG" dist-artifacts/* --title "PDF Beast $VERSION" --notes-file docs/RELEASE_NOTES.md --target "$GITHUB_SHA"
+          fi
